@@ -13,7 +13,7 @@ RUN apk upgrade --no-cache \
     && apk add --no-cache \
     bash=5.3.9-r2 \
     curl=8.23.0-r0 \
-    git=2.54.1-r0 \
+    git=2.56.1-r0 \
     gnupg=2.5.22-r0 \
     && apk cache --no-cache clean \
     && rm -rf /var/cache/apk/*
