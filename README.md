@@ -1,6 +1,8 @@
 # PGP Verify Jar
 
-Multi-platform Docker container to verify JAR files PGP signatures.
+Multi-platform Docker image and GitHub Action to verify the PGP signatures of JAR files from Maven Central or other Maven repositories with `gnupg`, for software supply chain security.
+
+Use it as a [GitHub Action](#use-as-a-github-action) or as a [Docker image](https://hub.docker.com/r/leplusorg/pgp-verify-jar).
 
 [![Dockerfile](https://img.shields.io/badge/GitHub-Dockerfile-blue)](pgp-verify-jar/Dockerfile)
 [![Docker Build](https://github.com/leplusorg/docker-pgp-verify-jar/actions/workflows/docker-build-push.yml/badge.svg?branch=main)](https://github.com/leplusorg/docker-pgp-verify-jar/actions?query=workflow:"Docker"+branch:main)
