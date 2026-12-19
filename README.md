@@ -135,7 +135,7 @@ jobs:
     permissions: {}
     steps:
       - name: Verify the JAR signatures
-        uses: leplusorg/docker-pgp-verify-jar@v3.25.0
+        uses: leplusorg/docker-pgp-verify-jar@7e56feaed7037c4de91bd43fb00cd7ae2dd1a7eb # v3.25.0
         with:
           artifacts: |
             org.leplus:ristretto:2.0.0
@@ -170,7 +170,7 @@ steps:
       mkdir -m 700 "${RUNNER_TEMP}/gnupg"
       gpg --homedir "${RUNNER_TEMP}/gnupg" --batch --import trusted-keys.asc
   - name: Verify the JAR signatures
-    uses: leplusorg/docker-pgp-verify-jar@v3.25.0
+    uses: leplusorg/docker-pgp-verify-jar@7e56feaed7037c4de91bd43fb00cd7ae2dd1a7eb # v3.25.0
     with:
       artifacts: org.leplus:ristretto:2.0.0
       verification-mode: offline
@@ -187,11 +187,12 @@ pin it to: `leplusorg/docker-pgp-verify-jar@v3.25.0` runs image
 `leplusorg/pgp-verify-jar:3.25.0`. The action reads the version from its own
 code (the base image version in
 [`pgp-verify-jar/Dockerfile`](pgp-verify-jar/Dockerfile), which is also what
-names each release), so pinning to the release's full commit SHA works the
-same way and is the safest option, since a SHA cannot be moved like a tag can:
+names each release), so pinning to the release's full commit SHA works the same
+way and is the safest option, since a SHA cannot be moved like a tag can. That
+is the form the examples above use:
 
 ```yaml
-- uses: leplusorg/docker-pgp-verify-jar@<full commit SHA of the release> # v3.25.0
+- uses: leplusorg/docker-pgp-verify-jar@7e56feaed7037c4de91bd43fb00cd7ae2dd1a7eb # v3.25.0
 ```
 
 Because the image version, the GitHub release and the Git tag are always the
