@@ -285,7 +285,7 @@ cosign verify leplusorg/pgp-verify-jar --certificate-identity-regexp 'https://gi
 The output should look something like this:
 
 ```text
-Verification for index.docker.io/leplusorg/xml:main --
+Verification for index.docker.io/leplusorg/pgp-verify-jar:latest --
 The following checks were performed on each of these signatures:
   - The cosign claims were validated
   - Existence of the claims in the transparency log was verified offline
