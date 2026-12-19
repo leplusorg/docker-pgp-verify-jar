@@ -48,17 +48,17 @@ die() {
 }
 
 if [ $# -ne 0 ]; then
-	while :; do
+	while [ $# -ne 0 ]; do
 		case ${1} in
 		-h | -\? | --help)
 			show_help
 			exit
 			;;
 		-v | --verification-mode)
-			if [ -z ${2+x} ]; then
+			if [ -n "${2+x}" ]; then
 				if [ "${2}" = 'online' ] || [ "${2}" = 'offline' ]; then
 					VERIFICATION_MODE=${2}
-					shift
+					shift 2
 				else
 					die '"--verification-mode" option argument must be "online" or "offline".'
 				fi
@@ -82,9 +82,9 @@ if [ $# -ne 0 ]; then
 			die '"--verification-mode" requires an option argument.'
 			;;
 		-r | --repo-base-url)
-			if [ -z ${2+x} ]; then
+			if [ -n "${2+x}" ]; then
 				REPO_BASE_URL=${2}
-				shift
+				shift 2
 			else
 				die '"--repo-base-url" requires an option argument.'
 			fi
@@ -101,9 +101,9 @@ if [ $# -ne 0 ]; then
 			die '"--repo-base-url" requires an option argument.'
 			;;
 		-k | --keyserver)
-			if [ -z ${2+x} ]; then
+			if [ -n "${2+x}" ]; then
 				KEYSERVER=${2}
-				shift
+				shift 2
 			else
 				die '"--keyserver" requires an option argument.'
 			fi
@@ -120,9 +120,9 @@ if [ $# -ne 0 ]; then
 			die '"--keyserver" requires an option argument.'
 			;;
 		-b | --bootstrap-online-keys)
-			if [ -z ${2+x} ]; then
+			if [ -n "${2+x}" ]; then
 				BOOTSTRAP_ONLINE_KEYS=${2}
-				shift
+				shift 2
 			else
 				die '"--bootstrap-online-keys" requires an option argument.'
 			fi
@@ -139,9 +139,9 @@ if [ $# -ne 0 ]; then
 			die '"--bootstrap-online-keys" requires an option argument.'
 			;;
 		-o | --online-keys)
-			if [ -z ${2+x} ]; then
+			if [ -n "${2+x}" ]; then
 				ONLINE_KEYS=${2}
-				shift
+				shift 2
 			else
 				die '"--online-keys" requires an option argument.'
 			fi
@@ -162,7 +162,7 @@ if [ $# -ne 0 ]; then
 			break
 			;;
 		-?*)
-			die 'Unknown option (%s).'
+			die "Unknown option (${1})."
 			;;
 		*)
 			break
