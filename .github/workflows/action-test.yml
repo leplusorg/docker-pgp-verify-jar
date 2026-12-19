@@ -1,0 +1,61 @@
+---
+name: Action Test
+
+on:
+  push:
+  pull_request:
+  release:
+    types: [published]
+  schedule:
+    - cron: "0 0 * * 0"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  action-test:
+    name: Test the GitHub Action
+    runs-on: ubuntu-latest
+    permissions:
+      # Required to clone the repo so the local action can be used.
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Verify signatures with trusted online keys
+        uses: $/
+        with:
+          artifacts: |
+            junit:junit:4.13.1
+            org.leplus:ristretto:1.0.0
+          online-keys: 6B1B9BE54C155617, 85911F425EC61B51
+      - name: Verify a signature without its trusted key
+        id: untrusted
+        continue-on-error: true
+        uses: $/
+        with:
+          artifacts: org.leplus:ristretto:1.0.0
+          online-keys: 85911F425EC61B51
+      - name: Check that the verification without the key failed
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.untrusted.outcome }}
+        run: |
+          set -euo pipefail
+          IFS=$'\n\t'
+          test "${OUTCOME}" = failure
+      - name: Create a keyring with the trusted key
+        shell: bash
+        run: |
+          set -euo pipefail
+          IFS=$'\n\t'
+          mkdir -m 700 gnupg
+          gpg --homedir gnupg --batch --keyserver keyserver.ubuntu.com --recv-keys 85911F425EC61B51
+      - name: Verify a signature offline with the keyring
+        uses: $/
+        with:
+          artifacts: junit:junit:4.13.1
+          verification-mode: offline
+          gnupg-home: gnupg

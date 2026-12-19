@@ -1,0 +1,203 @@
+---
+name: PGP Verify Jar
+description: >-
+  Verify the PGP signatures of JAR files from a Maven repository in a
+  sandboxed, signed leplusorg/pgp-verify-jar container.
+author: Thomas Leplus
+branding:
+  icon: shield
+  color: green
+
+inputs:
+  artifacts:
+    description: >-
+      Artifacts to verify, in Gradle notation
+      (groupId:artifactId:version[:classifier][@packaging]), separated by
+      commas, spaces or newlines. For example "junit:junit:4.13.1".
+    required: true
+  online-keys:
+    description: >-
+      IDs of the keys to download from the keyserver and trust, separated by
+      commas, spaces or newlines. When empty, any key found on the keyserver
+      can be used, which proves nothing about who signed the artifacts.
+    required: false
+    default: ""
+  bootstrap-online-keys:
+    description: >-
+      IDs of key-signing keys to download from the keyserver first,
+      separated by commas, spaces or newlines.
+    required: false
+    default: ""
+  keyserver:
+    description: >-
+      Keyserver to download the keys from. Defaults to the image's default
+      (keyserver.ubuntu.com).
+    required: false
+    default: ""
+  verification-mode:
+    description: >-
+      "online" to download the keys from the keyserver, or "offline" to only
+      use the keyring in "gnupg-home".
+    required: false
+    default: online
+  repo-base-url:
+    description: >-
+      Base URL of the Maven repository to download the artifacts and
+      signatures from. Defaults to the image's default (Maven Central).
+    required: false
+    default: ""
+  gnupg-home:
+    description: >-
+      GnuPG home directory containing the keyring to verify with, absolute or
+      relative to the workspace. Required for the "offline" verification mode.
+      Only this directory is mounted into the container.
+    required: false
+    default: ""
+  version:
+    description: >-
+      Tag of the leplusorg/pgp-verify-jar image to run, for example "3.25.0".
+      Defaults to the version of the action itself, whether it is pinned by
+      tag or by commit SHA, falling back to "latest" if that image is not
+      published.
+    required: false
+    default: ""
+  network:
+    description: >-
+      Docker network mode for the container. The artifacts (and in "online"
+      mode the keys) are downloaded, so the network is required.
+    required: false
+    default: default
+
+runs:
+  using: composite
+  steps:
+    - name: Verify the PGP signatures
+      shell: bash
+      # The inputs are exposed as environment variables and never interpolated
+      # into the script below, so an input value cannot inject a command into
+      # the runner's shell. They reach the container as environment variables
+      # too, never as a command line.
+      env:
+        INPUT_ARTIFACTS: ${{ inputs.artifacts }}
+        INPUT_ONLINE_KEYS: ${{ inputs.online-keys }}
+        INPUT_BOOTSTRAP_ONLINE_KEYS: ${{ inputs.bootstrap-online-keys }}
+        INPUT_KEYSERVER: ${{ inputs.keyserver }}
+        INPUT_VERIFICATION_MODE: ${{ inputs.verification-mode }}
+        INPUT_REPO_BASE_URL: ${{ inputs.repo-base-url }}
+        INPUT_GNUPG_HOME: ${{ inputs.gnupg-home }}
+        INPUT_VERSION: ${{ inputs.version }}
+        INPUT_NETWORK: ${{ inputs.network }}
+        ACTION_PATH: ${{ github.action_path }}
+      run: |
+        set -euo pipefail
+        IFS=$'\n\t'
+
+        # Resolve which image tag to run. Explicit "version" wins; otherwise
+        # read it from the FROM line of the Dockerfile in the action's own
+        # checkout, exactly like the release workflow does. That way the
+        # version follows the action's code, so a release tag and the commit
+        # SHA of that release both run the same image, and the GitHub release
+        # and Docker Hub versions stay in lock-step.
+        version="${INPUT_VERSION}"
+        derived=false
+        if [ -z "${version}" ]; then
+          version="$(\grep -e '^FROM' "${ACTION_PATH}/pgp-verify-jar/Dockerfile" 2>/dev/null | \head -n 1 | \sed -e 's/@.*$//; s/^.*://;' || true)"
+          if ! printf '%s' "${version}" | \grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            version="latest"
+          fi
+          derived=true
+        fi
+
+        # Reject anything that is not a valid Docker tag so the value can never
+        # turn into extra "docker run" arguments.
+        if ! printf '%s' "${version}" | \grep -Eq '^[A-Za-z0-9_][A-Za-z0-9_.-]*$'; then
+          echo "::error::Invalid version '${version}'." >&2
+          exit 1
+        fi
+
+        image="leplusorg/pgp-verify-jar:${version}"
+
+        # A derived version may not be published yet, for example on a pull
+        # request that bumps the base image before its release exists. Only
+        # in that case, fall back to the latest released image.
+        if [ "${derived}" = true ] && [ "${version}" != latest ] && ! docker pull --quiet "${image}" > /dev/null; then
+          echo "::warning::Image ${image} is not available, using leplusorg/pgp-verify-jar:latest instead." >&2
+          image="leplusorg/pgp-verify-jar:latest"
+        fi
+
+        # Turn a list separated by commas, spaces or newlines into the
+        # comma-separated list that the image expects.
+        to_list() {
+          printf '%s' "${1}" | \tr -s ', \t\r\n' ',,,,,' | \sed -e 's/^,//; s/,$//'
+        }
+
+        # The image treats a variable that is set (even empty) as a choice,
+        # so only forward the settings that were actually provided.
+        options=()
+        forward() {
+          if [ -n "${2}" ]; then
+            export "${1}=${2}"
+            options+=(--env "${1}")
+          fi
+        }
+
+        artifacts="$(to_list "${INPUT_ARTIFACTS}")"
+        if [ -z "${artifacts}" ]; then
+          echo "::error::The 'artifacts' input is empty." >&2
+          exit 1
+        fi
+        forward ARTIFACTS "${artifacts}"
+        forward ONLINE_KEYS "$(to_list "${INPUT_ONLINE_KEYS}")"
+        forward BOOTSTRAP_ONLINE_KEYS "$(to_list "${INPUT_BOOTSTRAP_ONLINE_KEYS}")"
+        forward KEYSERVER "${INPUT_KEYSERVER}"
+        forward REPO_BASE_URL "${INPUT_REPO_BASE_URL}"
+
+        case "${INPUT_VERIFICATION_MODE}" in
+          online | offline)
+            forward VERIFICATION_MODE "${INPUT_VERIFICATION_MODE}"
+            ;;
+          *)
+            echo "::error::The 'verification-mode' input must be 'online' or 'offline'." >&2
+            exit 1
+            ;;
+        esac
+
+        if [ -n "${INPUT_GNUPG_HOME}" ]; then
+          case "${INPUT_GNUPG_HOME}" in
+            /*) gnupg_home="${INPUT_GNUPG_HOME}" ;;
+            *) gnupg_home="${GITHUB_WORKSPACE}/${INPUT_GNUPG_HOME}" ;;
+          esac
+          if [ ! -d "${gnupg_home}" ]; then
+            echo "::error::The 'gnupg-home' directory '${INPUT_GNUPG_HOME}' does not exist." >&2
+            exit 1
+          fi
+          # A colon would be read as a separator by "--volume".
+          case "${gnupg_home}" in
+            *:*)
+              echo "::error::The 'gnupg-home' path cannot contain a colon." >&2
+              exit 1
+              ;;
+          esac
+          options+=(--volume "${gnupg_home}:/gnupg" --env GNUPGHOME=/gnupg)
+        elif [ "${INPUT_VERIFICATION_MODE}" = offline ]; then
+          echo "::error::The 'offline' verification mode requires the 'gnupg-home' input." >&2
+          exit 1
+        fi
+
+        # The container runs as the workflow user (so it can use a keyring
+        # from the workspace) and sees neither the workspace nor the
+        # workflow's environment, only the settings forwarded above.
+        status=0
+        docker run --rm \
+          --network "${INPUT_NETWORK}" \
+          --security-opt no-new-privileges \
+          --user "$(id -u):$(id -g)" \
+          --workdir /tmp \
+          --env HOME=/tmp \
+          "${options[@]}" \
+          "${image}" || status=$?
+
+        if [ "${status}" -ne 0 ] && [ "${status}" -ne 125 ] && [ "${INPUT_NETWORK}" = "none" ]; then
+          echo "::notice::The container has no network access (network: none), but it needs it to download the artifacts." >&2
+        fi
+        exit "${status}"

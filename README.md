@@ -4,6 +4,7 @@ Multi-platform Docker container to verify JAR files PGP signatures.
 
 [![Dockerfile](https://img.shields.io/badge/GitHub-Dockerfile-blue)](pgp-verify-jar/Dockerfile)
 [![Docker Build](https://github.com/leplusorg/docker-pgp-verify-jar/actions/workflows/docker-build-push.yml/badge.svg?branch=main)](https://github.com/leplusorg/docker-pgp-verify-jar/actions?query=workflow:"Docker"+branch:main)
+[![Action Test](https://github.com/leplusorg/docker-pgp-verify-jar/actions/workflows/action-test.yml/badge.svg?branch=main)](https://github.com/leplusorg/docker-pgp-verify-jar/actions?query=workflow:"Action%20Test"+branch:main)
 [![Docker Stars](https://img.shields.io/docker/stars/leplusorg/pgp-verify-jar)](https://hub.docker.com/r/leplusorg/pgp-verify-jar)
 [![Docker Pulls](https://img.shields.io/docker/pulls/leplusorg/pgp-verify-jar)](https://hub.docker.com/r/leplusorg/pgp-verify-jar)
 [![Docker Version](https://img.shields.io/github/v/release/leplusorg/docker-pgp-verify-jar?sort=semver)](https://hub.docker.com/r/leplusorg/pgp-verify-jar)
@@ -117,6 +118,128 @@ containing only the acceptable keys.
 
 In `offline` mode, you are also responsible for putting in the keyring
 any key-signing key if needed.
+
+## Use as a GitHub Action
+
+This repository is also a GitHub Action, so you can verify the signatures of
+JAR files directly in a workflow, without writing your own `docker run`
+command. The step fails if any signature cannot be verified.
+
+```yaml
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Verify the JAR signatures
+        uses: leplusorg/docker-pgp-verify-jar@v3.25.0
+        with:
+          artifacts: |
+            org.leplus:ristretto:2.0.0
+            junit:junit:4.13.1
+          online-keys: 6B1B9BE54C155617, 85911F425EC61B51
+```
+
+The action doesn't need a checkout: the container downloads the artifacts and
+their signatures itself, and it doesn't get access to the workspace.
+
+> [!WARNING]
+> Always set `online-keys` (or use the `offline` mode below). Without it, any
+> key found on the keyserver is accepted, and anybody can upload a key to a
+> public keyserver under any name, so a "Good signature" would prove nothing.
+
+### Verifying offline
+
+To verify against a keyring that you control instead of a keyserver, point
+`gnupg-home` at a GnuPG home directory (absolute, or relative to the
+workspace) and set `verification-mode: offline`. Only that directory is
+mounted into the container. For example, with a keyring built from keys
+committed to your repository:
+
+```yaml
+steps:
+  - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    with:
+      persist-credentials: false
+  - name: Create a keyring with the trusted keys
+    shell: bash
+    run: |
+      mkdir -m 700 "${RUNNER_TEMP}/gnupg"
+      gpg --homedir "${RUNNER_TEMP}/gnupg" --batch --import trusted-keys.asc
+  - name: Verify the JAR signatures
+    uses: leplusorg/docker-pgp-verify-jar@v3.25.0
+    with:
+      artifacts: org.leplus:ristretto:2.0.0
+      verification-mode: offline
+      gnupg-home: ${{ runner.temp }}/gnupg
+```
+
+In `offline` mode, every key in the keyring is trusted, so only put the keys
+you accept in it (including any key-signing key you need).
+
+### Choosing the version
+
+The action runs the `leplusorg/pgp-verify-jar` image matching the release you
+pin it to: `leplusorg/docker-pgp-verify-jar@v3.25.0` runs image
+`leplusorg/pgp-verify-jar:3.25.0`. The action reads the version from its own
+code (the base image version in
+[`pgp-verify-jar/Dockerfile`](pgp-verify-jar/Dockerfile), which is also what
+names each release), so pinning to the release's full commit SHA works the
+same way and is the safest option, since a SHA cannot be moved like a tag can:
+
+```yaml
+- uses: leplusorg/docker-pgp-verify-jar@<full commit SHA of the release> # v3.25.0
+```
+
+Because the image version, the GitHub release and the Git tag are always the
+same value, pinning the action gives you a reproducible image without any
+extra configuration, and Dependabot or Renovate can update the pin (using the
+trailing `# v3.25.0` comment) with nothing else to keep in sync.
+
+A commit that is not a release (for example a branch, or `@main`) runs the
+image named by its own `pgp-verify-jar/Dockerfile`, which is normally the
+latest release before it. If that version has not been released yet, the
+action logs a warning and uses the `latest` image instead. You can always
+select a specific tag explicitly with the `version` input.
+
+### Inputs
+
+| Input                   | Required | Default                | Description                                                                                                                              |
+| ----------------------- | -------- | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `artifacts`             | yes      |                        | Artifacts to verify in Gradle notation (`groupId:artifactId:version[:classifier][@packaging]`), separated by commas, spaces or newlines. |
+| `online-keys`           | no       |                        | IDs of the keys to download from the keyserver and trust, separated by commas, spaces or newlines.                                       |
+| `bootstrap-online-keys` | no       |                        | IDs of key-signing keys to download from the keyserver first.                                                                            |
+| `keyserver`             | no       | `keyserver.ubuntu.com` | Keyserver to download the keys from.                                                                                                     |
+| `verification-mode`     | no       | `online`               | `online` to download the keys from the keyserver, `offline` to only use the keyring in `gnupg-home`.                                     |
+| `repo-base-url`         | no       | Maven Central          | Base URL of the Maven repository to download the artifacts and signatures from.                                                          |
+| `gnupg-home`            | no       |                        | GnuPG home directory with the keyring to use, absolute or relative to the workspace. Required in `offline` mode.                         |
+| `version`               | no       | pinned release         | Tag of the `leplusorg/pgp-verify-jar` image to run, e.g. `3.25.0`.                                                                       |
+| `network`               | no       | `default`              | Docker network mode. The container needs the network to download the artifacts.                                                          |
+
+### Action security
+
+- It runs a **released, version-tagged** image of `leplusorg/pgp-verify-jar`.
+  A full version tag such as `3.25.0` only ever points at the single build
+  that was published for that release.
+- The inputs are passed to the container as environment variables and are
+  **never interpolated into the runner's shell**, nor into a command line.
+- The container runs unprivileged (`--security-opt no-new-privileges`, mapped
+  to the workflow user), without the workspace, and without the workflow's
+  environment or secrets. Only the `gnupg-home` directory, if any, is mounted.
+
+For the strongest guarantees, pin the action to the full commit SHA of a
+release (see [Choosing the version](#choosing-the-version)) rather than to a
+tag or to `@main`.
+
+Each `leplusorg/pgp-verify-jar` image is published and signed with
+[Sigstore](#sigstore) by this repository's own workflow, and the released image
+is exactly the build that was tested (it is not rebuilt on release).
+
+### Requirements
+
+The action uses Docker and therefore requires a Linux runner (for example
+`ubuntu-latest`) with Docker available, which is the case for GitHub-hosted
+Linux runners.
 
 ## Software Bill of Materials (SBOM)
 
