@@ -183,13 +183,12 @@ you accept in it (including any key-signing key you need).
 ### Choosing the version
 
 The action runs the `leplusorg/pgp-verify-jar` image matching the release you
-pin it to: `leplusorg/docker-pgp-verify-jar@v3.25.0` runs image
-`leplusorg/pgp-verify-jar:3.25.0`. The action reads the version from its own
-code (the base image version in
-[`pgp-verify-jar/Dockerfile`](pgp-verify-jar/Dockerfile), which is also what
-names each release), so pinning to the release's full commit SHA works the same
-way and is the safest option, since a SHA cannot be moved like a tag can. That
-is the form the examples above use:
+pin it to: `leplusorg/docker-pgp-verify-jar@v2027.1.0` runs image
+`leplusorg/pgp-verify-jar:2027.1.0`. The action reads the version from its own
+code (the [`VERSION`](VERSION) file, which is also what names each release), so
+pinning to the release's full commit SHA works the same way and is the safest
+option, since a SHA cannot be moved like a tag can. That is the form the
+examples above use:
 
 ```yaml
 - uses: leplusorg/docker-pgp-verify-jar@7e56feaed7037c4de91bd43fb00cd7ae2dd1a7eb # v3.25.0
@@ -200,11 +199,17 @@ same value, pinning the action gives you a reproducible image without any
 extra configuration, and Dependabot or Renovate can update the pin (using the
 trailing `# v3.25.0` comment) with nothing else to keep in sync.
 
+Versions are calendar versions, `YYYY.M.PATCH`: the image is released every
+month with the package updates merged since the previous release, and the patch
+number is only increased when a second release is needed in the same month.
+Each release also moves the shorter `2027.1` and `2027` tags and `latest`,
+which are convenient but not reproducible, so pin the full version.
+
 A commit that is not a release (for example a branch, or `@main`) runs the
-image named by its own `pgp-verify-jar/Dockerfile`, which is normally the
-latest release before it. If that version has not been released yet, the
-action logs a warning and uses the `latest` image instead. You can always
-select a specific tag explicitly with the `version` input.
+image named by its own `VERSION` file, which is normally the latest release
+before it. If that version has not been released yet, the action logs a warning
+and uses the `latest` image instead. You can always select a specific tag
+explicitly with the `version` input.
 
 ### Inputs
 
@@ -217,14 +222,14 @@ select a specific tag explicitly with the `version` input.
 | `verification-mode`     | no       | `online`               | `online` to download the keys from the keyserver, `offline` to only use the keyring in `gnupg-home`.                                     |
 | `repo-base-url`         | no       | Maven Central          | Base URL of the Maven repository to download the artifacts and signatures from.                                                          |
 | `gnupg-home`            | no       |                        | GnuPG home directory with the keyring to use, absolute or relative to the workspace. Required in `offline` mode.                         |
-| `version`               | no       | pinned release         | Tag of the `leplusorg/pgp-verify-jar` image to run, e.g. `3.25.0`.                                                                       |
+| `version`               | no       | pinned release         | Tag of the `leplusorg/pgp-verify-jar` image to run, e.g. `2027.1.0`.                                                                     |
 | `network`               | no       | `default`              | Docker network mode. The container needs the network to download the artifacts.                                                          |
 
 ### Action security
 
-- It runs a **released, version-tagged** image of `leplusorg/pgp-verify-jar`.
-  A full version tag such as `3.25.0` only ever points at the single build
-  that was published for that release.
+- It runs a **released, version-tagged** image of `leplusorg/pgp-verify-jar`. A
+  full version tag such as `2027.1.0` only ever points at the single build that
+  was published for that release.
 - The inputs are passed to the container as environment variables and are
   **never interpolated into the runner's shell**, nor into a command line.
 - The container runs unprivileged (`--security-opt no-new-privileges`, mapped
