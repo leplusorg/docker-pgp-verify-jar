@@ -135,7 +135,7 @@ jobs:
     permissions: {}
     steps:
       - name: Verify the JAR signatures
-        uses: leplusorg/docker-pgp-verify-jar@7e56feaed7037c4de91bd43fb00cd7ae2dd1a7eb # v3.25.0
+        uses: leplusorg/docker-pgp-verify-jar@a91f3ce005a47bcd7e271b81fda515c134afb755 # v2027.1.0
         with:
           artifacts: |
             org.leplus:ristretto:2.0.0
@@ -170,7 +170,7 @@ steps:
       mkdir -m 700 "${RUNNER_TEMP}/gnupg"
       gpg --homedir "${RUNNER_TEMP}/gnupg" --batch --import trusted-keys.asc
   - name: Verify the JAR signatures
-    uses: leplusorg/docker-pgp-verify-jar@7e56feaed7037c4de91bd43fb00cd7ae2dd1a7eb # v3.25.0
+    uses: leplusorg/docker-pgp-verify-jar@a91f3ce005a47bcd7e271b81fda515c134afb755 # v2027.1.0
     with:
       artifacts: org.leplus:ristretto:2.0.0
       verification-mode: offline
@@ -191,13 +191,13 @@ option, since a SHA cannot be moved like a tag can. That is the form the
 examples above use:
 
 ```yaml
-- uses: leplusorg/docker-pgp-verify-jar@7e56feaed7037c4de91bd43fb00cd7ae2dd1a7eb # v3.25.0
+- uses: leplusorg/docker-pgp-verify-jar@a91f3ce005a47bcd7e271b81fda515c134afb755 # v2027.1.0
 ```
 
 Because the image version, the GitHub release and the Git tag are always the
 same value, pinning the action gives you a reproducible image without any
 extra configuration, and Dependabot or Renovate can update the pin (using the
-trailing `# v3.25.0` comment) with nothing else to keep in sync.
+trailing `# v2027.1.0` comment) with nothing else to keep in sync.
 
 Versions are calendar versions, `YYYY.M.PATCH`: the image is released every
 month with the package updates merged since the previous release, and the patch
